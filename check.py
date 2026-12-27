@@ -94,15 +94,15 @@ def send(text):
 
 
 def main():
-    test = "--test" in sys.argv
-    try:
-        state = json.loads(STATE.read_text())
-    except (OSError, ValueError):
-        state = {"open": [], "errors": 0}
-    try:
-        now, raw = open_slots()
-    except Exception as e:
-        state["errors"] += 1
+        if "--test" in sys.argv:
+        d = date(2027, 1, 2)
+        for kind, fields in [("schedule", "daily { date }"),
+                             ("hourlySchedule", "hourly { unitStartTime unitStock unitBookingCount stock bookingCount isUnitBusinessDay isUnitSaleDay }")]:
+            try:
+                send(kind + "\n" + json.dumps(fetch(kind, fields, d, d), ensure_ascii=False))
+            except Exception as e:
+                send(f"{kind} 오류: {e}")
+        return
         STATE.write_text(json.dumps(state))
         print("조회 실패:", e)
         if test or state["errors"] == 3:
