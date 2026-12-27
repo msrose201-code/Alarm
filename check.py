@@ -1,5 +1,5 @@
 """네이버 예약 1~2월 취소표 감시 → 텔레그램 알림 (알림만, 자동예약 없음)"""
-import json, os, sys, urllib.parse, urllib.request
+import json, os, sys, time, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -7,6 +7,7 @@ BUSINESS_TYPE_ID = 13
 BUSINESS_ID = "1359557"
 ITEM_ID = "6566444"
 START, END = date(2027, 1, 1), date(2027, 2, 28)
+MIN_SEATS = 1  # 이 인원 이상 남았을 때만 알림
 STATE = Path("state.json")
 KST = timezone(timedelta(hours=9))
 PAGE = f"https://m.booking.naver.com/booking/{BUSINESS_TYPE_ID}/bizes/{BUSINESS_ID}/items/{ITEM_ID}"
@@ -55,11 +56,9 @@ def open_slots():
             continue
         if not (d.get("isBusinessDay") and d.get("isSaleDay")):
             continue
-        # stock이 비어 있으면 시간 단위 상품일 수 있음
-        if d.get("stock") is None:
-            found += hourly(day)
-        elif remain(d, "stock", "bookingCount") > 0:
-            found.append(day)
+        # 하루 합계로는 마감 여부를 알 수 없어서 시간대별로 확인
+        found += hourly(day)
+        time.sleep(0.3)
     return found, raw
 
 
@@ -76,7 +75,7 @@ def hourly(day):
         else:
             left = remain(r, "stock", "bookingCount")
         t = str(r.get("unitStartTime") or "")
-        if left > 0 and t.startswith(day):
+        if left >= MIN_SEATS and t.startswith(day):
             out.append(t[:16].replace("T", " "))
     return out
 
@@ -94,16 +93,6 @@ def send(text):
 
 
 def main():
-    if "--test" in sys.argv:
-        d = date(2027, 1, 2)
-        hourly_fields = ("hourly { unitStartTime unitStock unitBookingCount stock "
-                         "bookingCount isUnitBusinessDay isUnitSaleDay }")
-        for kind, fields in [("schedule", "daily { date }"), ("hourlySchedule", hourly_fields)]:
-            try:
-                send(kind + "\n" + json.dumps(fetch(kind, fields, d, d), ensure_ascii=False))
-            except Exception as e:
-                send(f"{kind} 오류: {e}")
-        return
     test = "--test" in sys.argv
     try:
         state = json.loads(STATE.read_text())
